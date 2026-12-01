@@ -1,0 +1,47 @@
+<!doctype html>
+<!--
+  OAuth relay for claude-health (Withings, Oura, ...).
+
+  Withings only accepts a public HTTPS callback on a real domain, but claude-health runs on
+  the home network. Host this static page on any free HTTPS static host and register its
+  URL as the Withings callback. After sign-in, Withings sends the browser here and this page
+  forwards it (code + state) to the app on the home network. Nothing is stored or sent
+  anywhere else: the app's address is inside the OAuth state, and only a claude-health
+  callback path is accepted.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Returning to Claude Health…</title>
+<style>body{font-family:system-ui;max-width:36rem;margin:4rem auto;line-height:1.5;color:#1c2330}</style>
+</head>
+<body>
+<p id="msg">Returning to Claude Health…</p>
+<script>
+(function () {
+  var CALLBACK_PATH = /^\/api\/sources\/[a-z0-9_]+\/callback$/;
+  var msg = document.getElementById("msg");
+  var params = new URLSearchParams(window.location.search);
+  var state = params.get("state") || "";
+  var dot = state.indexOf(".");
+  try {
+    if (dot !== 32) throw new Error("missing state");
+    var b64 = state.slice(dot + 1).replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var target = new URL(atob(b64));
+    if ((target.protocol !== "http:" && target.protocol !== "https:") || !CALLBACK_PATH.test(target.pathname) ||
+        target.search || target.hash || target.username || target.password) {
+      throw new Error("state does not point at a claude-health callback");
+    }
+    ["code", "state", "error"].forEach(function (k) {
+      if (params.get(k) !== null) target.searchParams.set(k, params.get(k));
+    });
+    window.location.replace(target.toString());
+  } catch (e) {
+    msg.textContent = "This page only forwards sign-ins to Claude Health, and this link isn't one (" + e.message + ").";
+  }
+})();
+</script>
+</body>
+</html>
